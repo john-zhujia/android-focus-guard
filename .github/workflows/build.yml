@@ -9,10 +9,10 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - name: Build Debug APK
-        run: chmod +x gradlew && ./gradlew assembleDebug
+           - name: Build Debug APK
+        run: cd FocusGuard && chmod +x gradlew && ./gradlew assembleDebug
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: FocusGuard-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: FocusGuard/app/build/outputs/apk/debug/app-debug.apk
