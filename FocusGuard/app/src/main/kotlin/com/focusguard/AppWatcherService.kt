@@ -12,7 +12,7 @@ class AppWatcherService : AccessibilityService() {
         val DEFAULT_PACKAGES = mapOf(
             "com.xingin.xhs" to "小红书",
             "tv.danmaku.bili" to "哔哩哔哩",
-            "com.mrd.helibox" to "小黑盒"
+            "com.max.xiaoheihe" to "小黑盒"
         )
 
         const val ACTION_SESSION_START = "com.focusguard.SESSION_START"

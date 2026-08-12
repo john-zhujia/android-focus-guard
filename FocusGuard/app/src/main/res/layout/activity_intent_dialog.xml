@@ -4,7 +4,15 @@
     android:id="@+id/root_container"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/dialog_bg">
+    android:background="#99000000">
+
+    <!-- 全屏动态背景 -->
+    <ImageView
+        android:id="@+id/iv_background"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:scaleType="centerCrop"
+        android:alpha="0.4" />
 
     <ScrollView
         android:layout_width="match_parent"
@@ -28,11 +36,11 @@
                 android:paddingTop="40dp"
                 android:paddingBottom="32dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="🛡️"
-                    android:textSize="56sp"
+                <ImageView
+                    android:id="@+id/iv_top_icon"
+                    android:layout_width="80dp"
+                    android:layout_height="80dp"
+                    android:scaleType="centerCrop"
                     android:layout_marginBottom="12dp" />
 
                 <TextView
@@ -95,11 +103,11 @@
                         android:gravity="center"
                         android:padding="16dp">
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="📚"
-                            android:textSize="40sp"
+                        <ImageView
+                            android:id="@+id/iv_research_icon"
+                            android:layout_width="60dp"
+                            android:layout_height="60dp"
+                            android:scaleType="centerCrop"
                             android:layout_marginBottom="8dp" />
 
                         <TextView
@@ -114,7 +122,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="有目的地浏览"
+                            android:text="像谷同学一样专注"
                             android:textSize="11sp"
                             android:textColor="@color/text_secondary" />
                     </LinearLayout>
@@ -143,11 +151,11 @@
                         android:gravity="center"
                         android:padding="16dp">
 
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="😌"
-                            android:textSize="40sp"
+                        <ImageView
+                            android:id="@+id/iv_relax_icon"
+                            android:layout_width="60dp"
+                            android:layout_height="60dp"
+                            android:scaleType="centerCrop"
                             android:layout_marginBottom="8dp" />
 
                         <TextView
@@ -162,7 +170,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="休闲娱乐时间"
+                            android:text="像铃木同学一样开心"
                             android:textSize="11sp"
                             android:textColor="@color/text_secondary" />
                     </LinearLayout>

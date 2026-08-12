@@ -12,9 +12,11 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.view.View
 import android.view.animation.OvershootInterpolator
+import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import com.bumptech.glide.Glide
 import com.focusguard.AppWatcherService.Companion.EXTRA_DURATION_MINUTES
 import com.focusguard.AppWatcherService.Companion.EXTRA_PURPOSE
 import com.focusguard.AppWatcherService.Companion.EXTRA_TARGET_PACKAGE
@@ -32,6 +34,10 @@ class IntentDialogActivity : AppCompatActivity() {
     private var targetPackage: String = ""
 
     // Views
+    private lateinit var ivBackground: ImageView
+    private lateinit var ivTopIcon: ImageView
+    private lateinit var ivResearchIcon: ImageView
+    private lateinit var ivRelaxIcon: ImageView
     private lateinit var tvAppName: TextView
     private lateinit var tvQuestion: TextView
     private lateinit var btnResearch: MaterialCardView
@@ -63,6 +69,10 @@ class IntentDialogActivity : AppCompatActivity() {
     }
 
     private fun initViews() {
+        ivBackground = findViewById(R.id.iv_background)
+        ivTopIcon = findViewById(R.id.iv_top_icon)
+        ivResearchIcon = findViewById(R.id.iv_research_icon)
+        ivRelaxIcon = findViewById(R.id.iv_relax_icon)
         tvAppName = findViewById(R.id.tv_app_name)
         tvQuestion = findViewById(R.id.tv_question)
         btnResearch = findViewById(R.id.btn_research)
@@ -73,6 +83,12 @@ class IntentDialogActivity : AppCompatActivity() {
         btnStart = findViewById(R.id.btn_start)
         btnCancel = findViewById(R.id.btn_cancel)
         tvSelectedTime = findViewById(R.id.tv_selected_time)
+
+        // 加载二次元 GIFs
+        Glide.with(this).asGif().load("https://media.tenor.com/blvp0hGUu_4AAAAM/suzuki-miyu-miyu-suzuki.gif").into(ivBackground)
+        Glide.with(this).asGif().load("https://media.tenor.com/7osLUbZr0RwAAAAM/you-and-i-are-polar-opposites-opening.gif").into(ivTopIcon)
+        Glide.with(this).asGif().load("https://media.tenor.com/lDg24fEsK7gAAAAM/you-and-i-are-polar-opposites-tani.gif").into(ivResearchIcon)
+        Glide.with(this).asGif().load("https://media.tenor.com/Cu5awUoJ08sAAAAM/miyu-suzuki-you-and-i-are-polar-opposites.gif").into(ivRelaxIcon)
 
         timeButtons = listOf(
             findViewById(R.id.btn_5min),
