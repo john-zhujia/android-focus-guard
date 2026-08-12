@@ -84,11 +84,11 @@ class IntentDialogActivity : AppCompatActivity() {
         btnCancel = findViewById(R.id.btn_cancel)
         tvSelectedTime = findViewById(R.id.tv_selected_time)
 
-        // 加载二次元 GIFs
-        Glide.with(this).asGif().load("https://media.tenor.com/blvp0hGUu_4AAAAM/suzuki-miyu-miyu-suzuki.gif").into(ivBackground)
-        Glide.with(this).asGif().load("https://media.tenor.com/7osLUbZr0RwAAAAM/you-and-i-are-polar-opposites-opening.gif").into(ivTopIcon)
-        Glide.with(this).asGif().load("https://media.tenor.com/lDg24fEsK7gAAAAM/you-and-i-are-polar-opposites-tani.gif").into(ivResearchIcon)
-        Glide.with(this).asGif().load("https://media.tenor.com/Cu5awUoJ08sAAAAM/miyu-suzuki-you-and-i-are-polar-opposites.gif").into(ivRelaxIcon)
+        // 加载二次元 GIFs（从本地打包资源读取，无需网络）
+        Glide.with(this).asGif().load(R.raw.gif_bg).into(ivBackground)
+        Glide.with(this).asGif().load(R.raw.gif_top).into(ivTopIcon)
+        Glide.with(this).asGif().load(R.raw.gif_research).into(ivResearchIcon)
+        Glide.with(this).asGif().load(R.raw.gif_relax).into(ivRelaxIcon)
 
         timeButtons = listOf(
             findViewById(R.id.btn_5min),
