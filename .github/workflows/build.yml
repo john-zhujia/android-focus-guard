@@ -14,6 +14,8 @@ jobs:
       - name: Build Debug APK
         run: |
           cd FocusGuard
+          echo "android.useAndroidX=true" > gradle.properties
+          echo "android.enableJetifier=true" >> gradle.properties
           sudo apt-get install -y dos2unix
           dos2unix gradlew
           chmod +x gradlew
