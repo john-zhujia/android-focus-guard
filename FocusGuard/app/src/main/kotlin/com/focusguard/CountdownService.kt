@@ -101,24 +101,39 @@ class CountdownService : LifecycleService() {
         val existing = prefs.getInt(todayKey, 0)
         prefs.edit().putInt(todayKey, existing + durationMinutes).apply()
 
-        // 回到主屏幕
-        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        // 只有当用户还停留在被监控的 App 里，才踢回桌面
+        // 如果用户已经切到微信/其他 App，不要打扰他
+        if (isTargetAppInForeground()) {
+            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(homeIntent)
         }
-        startActivity(homeIntent)
 
         // 显示完成通知
         val doneNotification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_timer)
             .setContentTitle("⏰ 时间到！")
-            .setContentText("$appName 使用时间 ${durationMinutes} 分钟已结束")
+            .setContentText("$appName 使用时间 ${durationMinutes} 分钟已结束，已将其拦截")
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
         notificationManager.notify(NOTIFICATION_ID + 1, doneNotification)
 
         stopSelf()
+    }
+
+    private fun isTargetAppInForeground(): Boolean {
+        return try {
+            val am = getSystemService(android.app.ActivityManager::class.java)
+            val tasks = am.getRunningTasks(1)
+            val topPackage = tasks?.firstOrNull()?.topActivity?.packageName
+            topPackage == targetPackage
+        } catch (e: Exception) {
+            // 无法判断时，保守处理：不踢出
+            false
+        }
     }
 
     private fun stopSession() {

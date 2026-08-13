@@ -38,6 +38,11 @@ class IntentDialogActivity : AppCompatActivity() {
     private lateinit var ivTopIcon: ImageView
     private lateinit var ivResearchIcon: ImageView
     private lateinit var ivRelaxIcon: ImageView
+    private lateinit var ivMood: ImageView
+    private lateinit var tvMoodLabel: TextView
+    private lateinit var tvMoodSub: TextView
+    private lateinit var tvMoodEmoji: TextView
+    private lateinit var moodBar: View
     private lateinit var tvAppName: TextView
     private lateinit var tvQuestion: TextView
     private lateinit var btnResearch: MaterialCardView
@@ -49,6 +54,19 @@ class IntentDialogActivity : AppCompatActivity() {
     private lateinit var btnStart: MaterialButton
     private lateinit var btnCancel: MaterialButton
     private lateinit var tvSelectedTime: TextView
+    private lateinit var timeWheelPicker: TimeWheelPicker
+
+    // 情绪数据
+    data class MoodData(val maxMin: Int, val rawRes: Int, val label: String, val sub: String, val colorHex: String, val emoji: String)
+    private val moods = listOf(
+        MoodData(10,  R.raw.gif_mood_happy, "她很开心 💜", "这点时间完全没问题～",  "#7C4DFF", "😊"),
+        MoodData(20,  R.raw.gif_mood_smile, "她在笑～",    "这个时间还可以接受！",   "#9C70FF", "🙂"),
+        MoodData(35,  R.raw.gif_mood_think, "她在想什么...","有点长呢，你确定吗？", "#B08AFF", "🤔"),
+        MoodData(55,  R.raw.gif_mood_sad,   "她有点难过...","这么久？你能做到吗",  "#FF9060", "😟"),
+        MoodData(80,  R.raw.gif_mood_cry,   "她快哭了！",  "这也太久了吧！！",      "#FF6060", "😢"),
+        MoodData(120, R.raw.gif_mood_angry, "她生气了！",  "你是来刷废寝忘食的吗！","#FF3030", "😤")
+    )
+    private var lastMoodIdx = -1
 
     private val timeOptions = listOf(5, 10, 15, 20, 30, 60)
 
@@ -69,26 +87,34 @@ class IntentDialogActivity : AppCompatActivity() {
     }
 
     private fun initViews() {
-        ivBackground = findViewById(R.id.iv_background)
-        ivTopIcon = findViewById(R.id.iv_top_icon)
+        ivBackground   = findViewById(R.id.iv_background)
+        ivTopIcon      = findViewById(R.id.iv_top_icon)
         ivResearchIcon = findViewById(R.id.iv_research_icon)
-        ivRelaxIcon = findViewById(R.id.iv_relax_icon)
-        tvAppName = findViewById(R.id.tv_app_name)
-        tvQuestion = findViewById(R.id.tv_question)
-        btnResearch = findViewById(R.id.btn_research)
-        btnRelax = findViewById(R.id.btn_relax)
+        ivRelaxIcon    = findViewById(R.id.iv_relax_icon)
+        ivMood         = findViewById(R.id.iv_mood)
+        tvMoodLabel    = findViewById(R.id.tv_mood_label)
+        tvMoodSub      = findViewById(R.id.tv_mood_sub)
+        tvMoodEmoji    = findViewById(R.id.tv_mood_emoji)
+        moodBar        = findViewById(R.id.mood_bar)
+        tvAppName      = findViewById(R.id.tv_app_name)
+        tvQuestion     = findViewById(R.id.tv_question)
+        btnResearch    = findViewById(R.id.btn_research)
+        btnRelax       = findViewById(R.id.btn_relax)
         tvResearchLabel = findViewById(R.id.tv_research_label)
-        tvRelaxLabel = findViewById(R.id.tv_relax_label)
-        timeContainer = findViewById(R.id.time_container)
-        btnStart = findViewById(R.id.btn_start)
-        btnCancel = findViewById(R.id.btn_cancel)
+        tvRelaxLabel   = findViewById(R.id.tv_relax_label)
+        timeContainer  = findViewById(R.id.time_container)
+        btnStart       = findViewById(R.id.btn_start)
+        btnCancel      = findViewById(R.id.btn_cancel)
         tvSelectedTime = findViewById(R.id.tv_selected_time)
 
-        // 加载二次元 GIFs（从本地打包资源读取，无需网络）
+        // 加载固定 GIFs（本地打包，无需网络）
         Glide.with(this).asGif().load(R.raw.gif_bg).into(ivBackground)
         Glide.with(this).asGif().load(R.raw.gif_top).into(ivTopIcon)
         Glide.with(this).asGif().load(R.raw.gif_research).into(ivResearchIcon)
         Glide.with(this).asGif().load(R.raw.gif_relax).into(ivRelaxIcon)
+
+        // 初始情绪（15 分钟默认）
+        updateMood(15)
 
         timeButtons = listOf(
             findViewById(R.id.btn_5min),
@@ -99,11 +125,61 @@ class IntentDialogActivity : AppCompatActivity() {
             findViewById(R.id.btn_60min)
         )
 
+        // 绑定滚轮
+        timeWheelPicker = findViewById(R.id.time_wheel_picker)
+        timeWheelPicker.setSelectedMinutes(15)
+        timeWheelPicker.onValueChanged = { minutes ->
+            timeButtons.forEach { btn ->
+                btn.backgroundTintList = ContextCompat.getColorStateList(this, R.color.surface_card)
+                btn.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
+            }
+            selectedMinutes = minutes
+            tvSelectedTime.text = "已选：$minutes 分钟"
+            updateMood(minutes)
+            checkCanStart()
+        }
+
         // 初始隐藏时间选择和开始按钮
         timeContainer.visibility = View.INVISIBLE
         timeContainer.alpha = 0f
         btnStart.visibility = View.INVISIBLE
         btnStart.alpha = 0f
+    }
+
+    private fun updateMood(minutes: Int) {
+        val mood = moods.first { minutes <= it.maxMin }
+        val moodIdx = moods.indexOf(mood)
+        val pct = (minutes.toFloat() / 120f * 100f).toInt().coerceIn(1, 100)
+
+        // 进度条宽度动画
+        moodBar.post {
+            val parentWidth = (moodBar.parent as android.view.View).width
+            val animator = android.animation.ValueAnimator.ofInt(moodBar.width, parentWidth * pct / 100)
+            animator.duration = 300
+            animator.addUpdateListener {
+                val lp = moodBar.layoutParams
+                lp.width = it.animatedValue as Int
+                moodBar.layoutParams = lp
+            }
+            animator.start()
+        }
+
+        // 颜色 & 文字
+        val color = android.graphics.Color.parseColor(mood.colorHex)
+        tvMoodLabel.text = mood.label
+        tvMoodLabel.setTextColor(color)
+        tvMoodSub.text   = mood.sub
+        tvMoodEmoji.text = mood.emoji
+        moodBar.setBackgroundColor(color)
+
+        // 只有情绪档位变了才切换 GIF（避免频繁闪烁）
+        if (moodIdx != lastMoodIdx) {
+            lastMoodIdx = moodIdx
+            ivMood.animate().alpha(0f).setDuration(150).withEndAction {
+                Glide.with(this).asGif().load(mood.rawRes).into(ivMood)
+                ivMood.animate().alpha(1f).setDuration(200).start()
+            }.start()
+        }
     }
 
     private fun setupAppInfo() {
@@ -168,6 +244,8 @@ class IntentDialogActivity : AppCompatActivity() {
     private fun selectTime(index: Int, minutes: Int) {
         selectedMinutes = minutes
         tvSelectedTime.text = "已选：$minutes 分钟"
+        timeWheelPicker.setSelectedMinutes(minutes)
+        updateMood(minutes)
 
         timeButtons.forEachIndexed { i, btn ->
             if (i == index) {
