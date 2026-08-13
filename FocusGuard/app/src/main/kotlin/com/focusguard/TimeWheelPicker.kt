@@ -133,6 +133,8 @@ class TimeWheelPicker @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.action) {
             MotionEvent.ACTION_DOWN -> {
+                // 告诉父级 ScrollView：不要拦截，让我来处理滑动
+                parent?.requestDisallowInterceptTouchEvent(true)
                 scrollAnimator?.cancel()
                 velocityTracker?.recycle()
                 velocityTracker = VelocityTracker.obtain()
@@ -143,7 +145,8 @@ class TimeWheelPicker @JvmOverloads constructor(
             MotionEvent.ACTION_MOVE -> {
                 velocityTracker?.addMovement(event)
                 val dy = lastTouchY - event.y
-                scrollOffset = (scrollOffset + dy).coerceIn(0f, (items.size - 1) * itemHeightPx)
+                val newOffset = (scrollOffset + dy).coerceIn(0f, (items.size - 1) * itemHeightPx)
+                scrollOffset = newOffset
                 lastTouchY = event.y
 
                 val newIdx = (scrollOffset / itemHeightPx).roundToInt().coerceIn(0, items.size - 1)
@@ -156,6 +159,8 @@ class TimeWheelPicker @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                // 归还控制权给父级 ScrollView
+                parent?.requestDisallowInterceptTouchEvent(false)
                 velocityTracker?.addMovement(event)
                 velocityTracker?.computeCurrentVelocity(1000)
                 val vy = velocityTracker?.yVelocity ?: 0f
