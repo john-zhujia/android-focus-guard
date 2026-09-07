@@ -2,7 +2,6 @@ package com.focusguard
 
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
-import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -10,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.util.Log
 import android.view.View
 import android.view.animation.OvershootInterpolator
 import android.widget.ImageView
@@ -72,6 +72,7 @@ class IntentDialogActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppWatcherService.isDialogShowing = true
         setContentView(R.layout.activity_intent_dialog)
 
         targetPackage = intent.getStringExtra(EXTRA_TARGET_PACKAGE) ?: ""
@@ -84,6 +85,31 @@ class IntentDialogActivity : AppCompatActivity() {
         setupAppInfo()
         setupClickListeners()
         playEnterAnimation()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AppWatcherService.isDialogShowing = true
+    }
+
+    override fun onPause() {
+        super.onPause()
+        AppWatcherService.isDialogShowing = false
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        AppWatcherService.isDialogShowing = false
+        // 释放 Glide 占用的内存，防止内存泄漏和 OOM
+        try {
+            Glide.with(applicationContext).clear(ivBackground)
+            Glide.with(applicationContext).clear(ivTopIcon)
+            Glide.with(applicationContext).clear(ivResearchIcon)
+            Glide.with(applicationContext).clear(ivRelaxIcon)
+            Glide.with(applicationContext).clear(ivMood)
+        } catch (e: Throwable) {
+            Log.w("IntentDialogActivity", "Error clearing Glide resources", e)
+        }
     }
 
     private fun initViews() {
@@ -107,14 +133,20 @@ class IntentDialogActivity : AppCompatActivity() {
         btnCancel      = findViewById(R.id.btn_cancel)
         tvSelectedTime = findViewById(R.id.tv_selected_time)
 
-        // 加载固定 GIFs（本地打包，无需网络）
-        Glide.with(this).asGif().load(R.raw.gif_bg).into(ivBackground)
-        Glide.with(this).asGif().load(R.raw.gif_top).into(ivTopIcon)
-        Glide.with(this).asGif().load(R.raw.gif_research).into(ivResearchIcon)
-        Glide.with(this).asGif().load(R.raw.gif_relax).into(ivRelaxIcon)
+        // 安全加载 GIF：加入分辨率限制 (override) 极大降低内存消耗，杜绝 OOM 闪退
+        try {
+            Glide.with(this).asGif().load(R.raw.gif_bg).override(360, 640).into(ivBackground)
+            Glide.with(this).asGif().load(R.raw.gif_top).override(160, 160).into(ivTopIcon)
+            Glide.with(this).asGif().load(R.raw.gif_research).override(120, 120).into(ivResearchIcon)
+            Glide.with(this).asGif().load(R.raw.gif_relax).override(120, 120).into(ivRelaxIcon)
+        } catch (t: Throwable) {
+            Log.e("IntentDialogActivity", "OOM or Error loading static GIFs", t)
+        }
 
-        // 初始情绪（15 分钟默认）
-        updateMood(15)
+        // 初始情绪（5 分钟默认）
+        updateMood(5)
+        selectedMinutes = 5
+        tvSelectedTime.text = "已选：5 分钟"
 
         timeButtons = listOf(
             findViewById(R.id.btn_5min),
@@ -125,9 +157,13 @@ class IntentDialogActivity : AppCompatActivity() {
             findViewById(R.id.btn_60min)
         )
 
+        // 默认高亮 5 分钟按钮
+        timeButtons[0].backgroundTintList = ContextCompat.getColorStateList(this, R.color.accent_purple)
+        timeButtons[0].setTextColor(ContextCompat.getColor(this, android.R.color.white))
+
         // 绑定滚轮
         timeWheelPicker = findViewById(R.id.time_wheel_picker)
-        timeWheelPicker.setSelectedMinutes(15)
+        timeWheelPicker.setSelectedMinutes(5)
         timeWheelPicker.onValueChanged = { minutes ->
             timeButtons.forEach { btn ->
                 btn.backgroundTintList = ContextCompat.getColorStateList(this, R.color.surface_card)
@@ -153,31 +189,39 @@ class IntentDialogActivity : AppCompatActivity() {
 
         // 进度条宽度动画
         moodBar.post {
-            val parentWidth = (moodBar.parent as android.view.View).width
-            val animator = android.animation.ValueAnimator.ofInt(moodBar.width, parentWidth * pct / 100)
-            animator.duration = 300
-            animator.addUpdateListener {
-                val lp = moodBar.layoutParams
-                lp.width = it.animatedValue as Int
-                moodBar.layoutParams = lp
-            }
-            animator.start()
+            try {
+                val parentWidth = (moodBar.parent as android.view.View).width
+                val animator = android.animation.ValueAnimator.ofInt(moodBar.width, parentWidth * pct / 100)
+                animator.duration = 300
+                animator.addUpdateListener {
+                    val lp = moodBar.layoutParams
+                    lp.width = it.animatedValue as Int
+                    moodBar.layoutParams = lp
+                }
+                animator.start()
+            } catch (e: Exception) { /* ignore layout errors */ }
         }
 
         // 颜色 & 文字
-        val color = android.graphics.Color.parseColor(mood.colorHex)
-        tvMoodLabel.text = mood.label
-        tvMoodLabel.setTextColor(color)
-        tvMoodSub.text   = mood.sub
-        tvMoodEmoji.text = mood.emoji
-        moodBar.setBackgroundColor(color)
+        try {
+            val color = android.graphics.Color.parseColor(mood.colorHex)
+            tvMoodLabel.text = mood.label
+            tvMoodLabel.setTextColor(color)
+            tvMoodSub.text   = mood.sub
+            tvMoodEmoji.text = mood.emoji
+            moodBar.setBackgroundColor(color)
+        } catch (e: Exception) { }
 
-        // 只有情绪档位变了才切换 GIF（避免频繁闪烁）
+        // 只有情绪档位变了才切换 GIF（加 override 限制分辨率，避免堆内存剧增）
         if (moodIdx != lastMoodIdx) {
             lastMoodIdx = moodIdx
             ivMood.animate().alpha(0f).setDuration(150).withEndAction {
-                Glide.with(this).asGif().load(mood.rawRes).into(ivMood)
-                ivMood.animate().alpha(1f).setDuration(200).start()
+                try {
+                    Glide.with(this).asGif().load(mood.rawRes).override(140, 140).into(ivMood)
+                    ivMood.animate().alpha(1f).setDuration(200).start()
+                } catch (t: Throwable) {
+                    Log.e("IntentDialogActivity", "Error loading mood GIF", t)
+                }
             }.start()
         }
     }
@@ -291,30 +335,40 @@ class IntentDialogActivity : AppCompatActivity() {
             .putString("active_session_purpose", selectedPurpose)
             .apply()
 
-        // 启动倒计时服务
-        val serviceIntent = Intent(this, CountdownService::class.java).apply {
-            putExtra(EXTRA_TARGET_PACKAGE, targetPackage)
-            putExtra(EXTRA_DURATION_MINUTES, selectedMinutes)
-            putExtra(EXTRA_PURPOSE, selectedPurpose)
+        // 启动倒计时前台服务
+        try {
+            val serviceIntent = Intent(this, CountdownService::class.java).apply {
+                putExtra(EXTRA_TARGET_PACKAGE, targetPackage)
+                putExtra(EXTRA_DURATION_MINUTES, selectedMinutes)
+                putExtra(EXTRA_PURPOSE, selectedPurpose)
+            }
+            ContextCompat.startForegroundService(this, serviceIntent)
+        } catch (e: Throwable) {
+            Log.e("IntentDialogActivity", "Failed to start CountdownService", e)
         }
-        ContextCompat.startForegroundService(this, serviceIntent)
 
         // 关闭此界面，让目标 App 显示
         finish()
     }
 
     private fun goHome() {
-        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        try {
+            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(homeIntent)
+        } catch (e: Exception) {
+            Log.e("IntentDialogActivity", "Failed to go home", e)
         }
-        startActivity(homeIntent)
         finish()
     }
 
     private fun vibrate() {
-        val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-        vibrator.vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE))
+        try {
+            val vibrator = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            vibrator.vibrate(VibrationEffect.createOneShot(30, VibrationEffect.DEFAULT_AMPLITUDE))
+        } catch (e: Exception) { }
     }
 
     private fun playEnterAnimation() {

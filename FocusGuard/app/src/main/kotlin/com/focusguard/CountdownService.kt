@@ -6,8 +6,11 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.CountDownTimer
 import android.os.IBinder
+import android.util.Log
 import androidx.lifecycle.LifecycleService
 import androidx.core.app.NotificationCompat
 import com.focusguard.AppWatcherService.Companion.EXTRA_DURATION_MINUTES
@@ -52,18 +55,25 @@ class CountdownService : LifecycleService() {
         durationMinutes = intent?.getIntExtra(EXTRA_DURATION_MINUTES, 0) ?: 0
         purpose = intent?.getStringExtra(EXTRA_PURPOSE) ?: ""
 
+        val purposeText = if (purpose == "research") "搜资料" else "放松"
+        val appName = AppWatcherService.DEFAULT_PACKAGES[targetPackage] ?: targetPackage
+
+        // 必须立即调用 startForeground，避免 Android 14 抛出 ForegroundServiceDidNotStartInTimeException
+        try {
+            val initialNotification = buildNotification(appName, purposeText, (durationMinutes * 60L).coerceAtLeast(60L))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(NOTIFICATION_ID, initialNotification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(NOTIFICATION_ID, initialNotification)
+            }
+        } catch (t: Throwable) {
+            Log.e("CountdownService", "startForeground failed", t)
+        }
+
         if (targetPackage.isEmpty() || durationMinutes <= 0) {
             stopSelf()
             return START_NOT_STICKY
         }
-
-        val purposeText = if (purpose == "research") "搜资料" else "放松"
-        val appName = AppWatcherService.DEFAULT_PACKAGES[targetPackage] ?: targetPackage
-
-        // 启动前台服务，显示通知
-        startForeground(NOTIFICATION_ID, buildNotification(
-            appName, purposeText, durationMinutes * 60L
-        ))
 
         // 开始倒计时
         startCountdown(durationMinutes * 60 * 1000L, appName, purposeText)
@@ -76,10 +86,14 @@ class CountdownService : LifecycleService() {
         countDownTimer = object : CountDownTimer(totalMs, 1000L) {
             override fun onTick(millisUntilFinished: Long) {
                 val secondsLeft = millisUntilFinished / 1000
-                notificationManager.notify(
-                    NOTIFICATION_ID,
-                    buildNotification(appName, purposeText, secondsLeft)
-                )
+                try {
+                    notificationManager.notify(
+                        NOTIFICATION_ID,
+                        buildNotification(appName, purposeText, secondsLeft)
+                    )
+                } catch (t: Throwable) {
+                    Log.e("CountdownService", "Error updating notification", t)
+                }
             }
 
             override fun onFinish() {
@@ -102,24 +116,31 @@ class CountdownService : LifecycleService() {
         prefs.edit().putInt(todayKey, existing + durationMinutes).apply()
 
         // 只有当用户还停留在被监控的 App 里，才踢回桌面
-        // 如果用户已经切到微信/其他 App，不要打扰他
         if (isTargetAppInForeground()) {
-            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-                addCategory(Intent.CATEGORY_HOME)
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            try {
+                val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                    addCategory(Intent.CATEGORY_HOME)
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+                startActivity(homeIntent)
+            } catch (t: Throwable) {
+                Log.e("CountdownService", "Error returning to home", t)
             }
-            startActivity(homeIntent)
         }
 
         // 显示完成通知
-        val doneNotification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_timer)
-            .setContentTitle("⏰ 时间到！")
-            .setContentText("$appName 使用时间 ${durationMinutes} 分钟已结束，已将其拦截")
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .build()
-        notificationManager.notify(NOTIFICATION_ID + 1, doneNotification)
+        try {
+            val doneNotification = NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_timer)
+                .setContentTitle("⏰ 时间到！")
+                .setContentText("$appName 使用时间 ${durationMinutes} 分钟已结束，已将其拦截")
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .build()
+            notificationManager.notify(NOTIFICATION_ID + 1, doneNotification)
+        } catch (t: Throwable) {
+            Log.e("CountdownService", "Error posting done notification", t)
+        }
 
         stopSelf()
     }
@@ -143,7 +164,11 @@ class CountdownService : LifecycleService() {
             .remove("active_session_end")
             .remove("active_session_purpose")
             .apply()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (t: Throwable) {
+            Log.e("CountdownService", "stopForeground error", t)
+        }
         stopSelf()
     }
 

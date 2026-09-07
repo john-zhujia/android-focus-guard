@@ -3,6 +3,7 @@ package com.focusguard
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
 import android.content.SharedPreferences
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 
 class AppWatcherService : AccessibilityService() {
@@ -23,6 +24,10 @@ class AppWatcherService : AccessibilityService() {
 
         @Volatile
         var isRunning = false
+
+        // 防止对话框重复弹出的保护标记
+        @Volatile
+        var isDialogShowing = false
     }
 
     private val prefs: SharedPreferences by lazy {
@@ -33,70 +38,98 @@ class AppWatcherService : AccessibilityService() {
     private var lastDetectedTime = 0L
 
     override fun onServiceConnected() {
-        super.onServiceConnected()
-        isRunning = true
+        try {
+            super.onServiceConnected()
+            isRunning = true
+            Log.d("AppWatcherService", "Service connected successfully")
+        } catch (t: Throwable) {
+            Log.e("AppWatcherService", "Error in onServiceConnected", t)
+        }
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        isRunning = true
+        return START_STICKY
+    }
 
-        val packageName = event.packageName?.toString() ?: return
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        try {
+            if (event == null) return
+            if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
 
-        // 防抖：同一包名 2 秒内只处理一次
-        val now = System.currentTimeMillis()
-        if (packageName == lastDetectedPackage && now - lastDetectedTime < 2000) return
+            val targetPkg = event.packageName?.toString() ?: return
 
-        // 检查是否是监控的 App
-        val monitoredPackages = getMonitoredPackages()
-        if (packageName !in monitoredPackages) {
-            if (packageName != "com.focusguard" && packageName != "com.focusguard.debug") {
-                lastDetectedPackage = packageName
-                lastDetectedTime = now
+            // 如果当前拦截弹窗已经在显示，或者属于自己的界面，直接放行不处理
+            if (isDialogShowing || targetPkg == packageName || targetPkg == "$packageName.debug") {
+                return
             }
-            return
+
+            val now = System.currentTimeMillis()
+
+            // 检查是否在监控列表
+            val monitoredPackages = getMonitoredPackages()
+            if (targetPkg !in monitoredPackages) {
+                lastDetectedPackage = targetPkg
+                lastDetectedTime = now
+                return
+            }
+
+            // 防抖：同一应用短时间内不重复触发
+            if (targetPkg == lastDetectedPackage && now - lastDetectedTime < 1500) {
+                return
+            }
+
+            // 检查是否已有合法活跃会话
+            val sessionApp = prefs.getString("active_session_app", "")
+            val sessionEnd = prefs.getLong("active_session_end", 0L)
+
+            if (sessionApp == targetPkg && sessionEnd > now) {
+                // 会话未过期，允许正常使用
+                return
+            }
+
+            // 清除过期会话
+            if (sessionEnd <= now && !sessionApp.isNullOrEmpty()) {
+                prefs.edit()
+                    .remove("active_session_app")
+                    .remove("active_session_end")
+                    .apply()
+            }
+
+            lastDetectedPackage = targetPkg
+            lastDetectedTime = now
+
+            // 弹出意图设置界面
+            val intent = Intent(this, IntentDialogActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_TARGET_PACKAGE, targetPkg)
+            }
+            startActivity(intent)
+        } catch (t: Throwable) {
+            Log.e("AppWatcherService", "Exception in onAccessibilityEvent", t)
         }
-
-        lastDetectedPackage = packageName
-        lastDetectedTime = now
-
-        // 检查是否已有活跃会话
-        val sessionApp = prefs.getString("active_session_app", "")
-        val sessionEnd = prefs.getLong("active_session_end", 0L)
-
-        if (sessionApp == packageName && sessionEnd > now) {
-            // 有有效会话，直接放行
-            return
-        }
-
-        // 清除过期会话
-        if (sessionEnd <= now && sessionApp?.isNotEmpty() == true) {
-            prefs.edit()
-                .remove("active_session_app")
-                .remove("active_session_end")
-                .apply()
-        }
-
-        // 弹出意图设置界面
-        val intent = Intent(this, IntentDialogActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_TARGET_PACKAGE, packageName)
-        }
-        startActivity(intent)
     }
 
     private fun getMonitoredPackages(): Set<String> {
-        val saved = prefs.getStringSet("monitored_packages", null)
-        return saved ?: DEFAULT_PACKAGES.keys
+        return try {
+            val saved = prefs.getStringSet("monitored_packages", null)
+            saved ?: DEFAULT_PACKAGES.keys
+        } catch (e: Exception) {
+            DEFAULT_PACKAGES.keys
+        }
     }
 
     override fun onInterrupt() {
         isRunning = false
+        Log.w("AppWatcherService", "Service onInterrupt called")
     }
 
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
+        isDialogShowing = false
+        Log.w("AppWatcherService", "Service onDestroy called")
     }
 }

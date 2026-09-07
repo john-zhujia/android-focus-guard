@@ -90,7 +90,7 @@ class MainActivity : AppCompatActivity() {
 
         // 总体状态
         tvStatusSummary.text = if (accEnabled) {
-            "🟢 专注卫士运行中"
+            "🟢 纯爱万岁运行中"
         } else {
             "🔴 需要开启无障碍权限"
         }
@@ -104,7 +104,7 @@ class MainActivity : AppCompatActivity() {
             startActivity(intent)
             Snackbar.make(
                 findViewById(android.R.id.content),
-                "找到「专注卫士」并开启",
+                "找到「纯爱万岁」并开启",
                 Snackbar.LENGTH_LONG
             ).show()
         }

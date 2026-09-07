@@ -24,7 +24,7 @@ class TimeWheelPicker @JvmOverloads constructor(
 
     // 可选值：1~120 分钟
     private val items = (1..120).map { it }
-    private var selectedIndex = 14 // 默认 15 分钟
+    private var selectedIndex = 4 // 默认 5 分钟
 
     private val itemHeightPx = dpToPx(54f)
     private val visibleItemCount = 5
