@@ -71,6 +71,10 @@ class MainActivity : AppCompatActivity() {
             tvAccessibilityStatus.text = "✅ 已开启"
             tvAccessibilityStatus.setTextColor(getColor(R.color.success_green))
             btnOpenAccessibility.text = "重新设置"
+            try {
+                val keeperIntent = Intent(this, KeeperService::class.java)
+                androidx.core.content.ContextCompat.startForegroundService(this, keeperIntent)
+            } catch (e: Exception) { }
         } else {
             tvAccessibilityStatus.text = "❌ 未开启"
             tvAccessibilityStatus.setTextColor(getColor(R.color.error_red))
@@ -137,7 +141,7 @@ class MainActivity : AppCompatActivity() {
                     startActivity(intent)
                     Snackbar.make(
                         findViewById(android.R.id.content),
-                        "找到「专注卫士」→ 设为允许后台运行",
+                        "找到「纯爱万岁」→ 设为允许后台运行",
                         Snackbar.LENGTH_LONG
                     ).show()
                     return
@@ -152,7 +156,7 @@ class MainActivity : AppCompatActivity() {
         } catch (e: ActivityNotFoundException) {
             Snackbar.make(
                 findViewById(android.R.id.content),
-                "请手动在设置 → 电池 → 省电管理 中将专注卫士设为允许",
+                "请手动在设置 → 电池 → 省电管理 中将纯爱万岁设为允许",
                 Snackbar.LENGTH_LONG
             ).show()
         }

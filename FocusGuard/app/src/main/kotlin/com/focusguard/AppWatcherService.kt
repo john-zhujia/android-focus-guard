@@ -28,6 +28,10 @@ class AppWatcherService : AccessibilityService() {
         // 防止对话框重复弹出的保护标记
         @Volatile
         var isDialogShowing = false
+
+        // 当前处于前台的应用包名（用于精确判断用户是否还在目标软件中）
+        @Volatile
+        var currentForegroundPackage = ""
     }
 
     private val prefs: SharedPreferences by lazy {
@@ -42,6 +46,9 @@ class AppWatcherService : AccessibilityService() {
             super.onServiceConnected()
             isRunning = true
             Log.d("AppWatcherService", "Service connected successfully")
+            // 启动常驻前台保活服务，防止 ColorOS 杀进程导致无障碍服务崩溃掉线
+            val keeperIntent = Intent(this, KeeperService::class.java)
+            androidx.core.content.ContextCompat.startForegroundService(this, keeperIntent)
         } catch (t: Throwable) {
             Log.e("AppWatcherService", "Error in onServiceConnected", t)
         }
@@ -49,6 +56,10 @@ class AppWatcherService : AccessibilityService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         isRunning = true
+        try {
+            val keeperIntent = Intent(this, KeeperService::class.java)
+            androidx.core.content.ContextCompat.startForegroundService(this, keeperIntent)
+        } catch (e: Exception) { }
         return START_STICKY
     }
 
@@ -58,6 +69,7 @@ class AppWatcherService : AccessibilityService() {
             if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
 
             val targetPkg = event.packageName?.toString() ?: return
+            currentForegroundPackage = targetPkg
 
             // 如果当前拦截弹窗已经在显示，或者属于自己的界面，直接放行不处理
             if (isDialogShowing || targetPkg == packageName || targetPkg == "$packageName.debug") {

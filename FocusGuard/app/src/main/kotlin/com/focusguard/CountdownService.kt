@@ -8,8 +8,9 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.ServiceInfo
 import android.os.Build
-import android.os.CountDownTimer
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.util.Log
 import androidx.lifecycle.LifecycleService
 import androidx.core.app.NotificationCompat
@@ -25,10 +26,11 @@ class CountdownService : LifecycleService() {
         const val ACTION_STOP = "com.focusguard.STOP_COUNTDOWN"
     }
 
-    private var countDownTimer: CountDownTimer? = null
     private var targetPackage = ""
     private var durationMinutes = 0
     private var purpose = ""
+    private var finishRunnable: Runnable? = null
+    private val handler = Handler(Looper.getMainLooper())
 
     private val prefs: SharedPreferences by lazy {
         getSharedPreferences("focusguard_prefs", MODE_PRIVATE)
@@ -57,11 +59,13 @@ class CountdownService : LifecycleService() {
 
         val purposeText = if (purpose == "research") "搜资料" else "放松"
         val appName = AppWatcherService.DEFAULT_PACKAGES[targetPackage] ?: targetPackage
+        val totalMs = durationMinutes * 60 * 1000L
+        val endTimeMs = System.currentTimeMillis() + totalMs
 
         // 必须立即调用 startForeground，避免 Android 14 抛出 ForegroundServiceDidNotStartInTimeException
         try {
-            val initialNotification = buildNotification(appName, purposeText, (durationMinutes * 60L).coerceAtLeast(60L))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val initialNotification = buildNotification(appName, purposeText, endTimeMs)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) { // Android 14+ 必须指定 specialUse
                 startForeground(NOTIFICATION_ID, initialNotification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             } else {
                 startForeground(NOTIFICATION_ID, initialNotification)
@@ -75,31 +79,19 @@ class CountdownService : LifecycleService() {
             return START_NOT_STICKY
         }
 
-        // 开始倒计时
-        startCountdown(durationMinutes * 60 * 1000L, appName, purposeText)
+        // 开始倒计时（采用系统原生 Chronometer + 单次定时调度，绝不每秒唤醒 CPU 导致 ColorOS 异常耗电杀进程）
+        startCountdown(totalMs, appName, purposeText)
 
         return START_REDELIVER_INTENT
     }
 
     private fun startCountdown(totalMs: Long, appName: String, purposeText: String) {
-        countDownTimer?.cancel()
-        countDownTimer = object : CountDownTimer(totalMs, 1000L) {
-            override fun onTick(millisUntilFinished: Long) {
-                val secondsLeft = millisUntilFinished / 1000
-                try {
-                    notificationManager.notify(
-                        NOTIFICATION_ID,
-                        buildNotification(appName, purposeText, secondsLeft)
-                    )
-                } catch (t: Throwable) {
-                    Log.e("CountdownService", "Error updating notification", t)
-                }
-            }
-
-            override fun onFinish() {
-                onSessionFinished(appName, purposeText)
-            }
-        }.start()
+        finishRunnable?.let { handler.removeCallbacks(it) }
+        val runnable = Runnable {
+            onSessionFinished(appName, purposeText)
+        }
+        finishRunnable = runnable
+        handler.postDelayed(runnable, totalMs)
     }
 
     private fun onSessionFinished(appName: String, purposeText: String) {
@@ -147,6 +139,10 @@ class CountdownService : LifecycleService() {
 
     private fun isTargetAppInForeground(): Boolean {
         return try {
+            // 优先通过无障碍服务实时获取前台运行的包名（准确率 100%）
+            if (AppWatcherService.currentForegroundPackage.isNotEmpty()) {
+                return AppWatcherService.currentForegroundPackage == targetPackage
+            }
             val am = getSystemService(android.app.ActivityManager::class.java)
             val tasks = am.getRunningTasks(1)
             val topPackage = tasks?.firstOrNull()?.topActivity?.packageName
@@ -158,7 +154,8 @@ class CountdownService : LifecycleService() {
     }
 
     private fun stopSession() {
-        countDownTimer?.cancel()
+        finishRunnable?.let { handler.removeCallbacks(it) }
+        finishRunnable = null
         prefs.edit()
             .remove("active_session_app")
             .remove("active_session_end")
@@ -172,17 +169,7 @@ class CountdownService : LifecycleService() {
         stopSelf()
     }
 
-    private fun buildNotification(appName: String, purposeText: String, secondsLeft: Long): Notification {
-        val hours = secondsLeft / 3600
-        val minutes = (secondsLeft % 3600) / 60
-        val seconds = secondsLeft % 60
-
-        val timeStr = if (hours > 0) {
-            String.format("%d:%02d:%02d", hours, minutes, seconds)
-        } else {
-            String.format("%d:%02d", minutes, seconds)
-        }
-
+    private fun buildNotification(appName: String, purposeText: String, endTimeMs: Long): Notification {
         val stopIntent = Intent(this, CountdownService::class.java).apply {
             action = ACTION_STOP
         }
@@ -193,15 +180,22 @@ class CountdownService : LifecycleService() {
 
         val emoji = if (purposeText == "搜资料") "📚" else "😌"
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_timer)
             .setContentTitle("$emoji $appName · $purposeText")
-            .setContentText("剩余时间 $timeStr")
+            .setContentText("正在倒计时，点击可提前结束")
+            .setWhen(endTimeMs)
+            .setUsesChronometer(true)
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .addAction(R.drawable.ic_stop, "提前结束", stopPending)
-            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            builder.setChronometerCountDown(true)
+        }
+
+        return builder.build()
     }
 
     private fun createNotificationChannel() {
@@ -223,6 +217,12 @@ class CountdownService : LifecycleService() {
 
     override fun onDestroy() {
         super.onDestroy()
-        countDownTimer?.cancel()
+        finishRunnable?.let { handler.removeCallbacks(it) }
+        finishRunnable = null
+        // 倒计时结束后，确保常驻保活服务继续运行，防止被系统清理杀死无障碍服务
+        try {
+            val keeperIntent = Intent(this, KeeperService::class.java)
+            androidx.core.content.ContextCompat.startForegroundService(this, keeperIntent)
+        } catch (e: Exception) { }
     }
 }

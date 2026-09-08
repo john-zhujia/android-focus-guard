@@ -305,6 +305,7 @@ class IntentDialogActivity : AppCompatActivity() {
 
     private fun checkCanStart() {
         if (selectedPurpose != null && selectedMinutes > 0) {
+            btnStart.text = "✅ 开始使用 (${selectedMinutes} 分钟)"
             if (btnStart.visibility != View.VISIBLE) {
                 btnStart.visibility = View.VISIBLE
                 ObjectAnimator.ofFloat(btnStart, "alpha", 0f, 1f).apply {

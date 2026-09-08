@@ -26,8 +26,8 @@ class TimeWheelPicker @JvmOverloads constructor(
     private val items = (1..120).map { it }
     private var selectedIndex = 4 // 默认 5 分钟
 
-    private val itemHeightPx = dpToPx(54f)
-    private val visibleItemCount = 5
+    private val itemHeightPx = dpToPx(44f)
+    private val visibleItemCount = 3
 
     // 画笔：普通项
     private val normalPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
