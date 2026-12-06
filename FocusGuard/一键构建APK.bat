@@ -33,7 +33,7 @@ if %errorlevel% neq 0 (
 )
 
 echo [✓] 找到 Java:
-java -version 2>&1 | head -1
+java -version
 echo.
 
 :: 检查 Android SDK
@@ -51,7 +51,6 @@ if not exist "%SDK_PATH%" (
     
     echo.
     echo [*] 安装 Android 平台工具...
-    "%SDK_PATH%\cmdline-tools\latest\bin\sdkmanager.bat" --sdk_root="%SDK_PATH%" "platform-tools" "platforms;android-34" "build-tools;34.0.0" --licenses < "%~dp0accept_licenses.txt" 2>nul
     
     :: 自动接受所有 license
     echo y | "%SDK_PATH%\cmdline-tools\latest\bin\sdkmanager.bat" --sdk_root="%SDK_PATH%" --licenses

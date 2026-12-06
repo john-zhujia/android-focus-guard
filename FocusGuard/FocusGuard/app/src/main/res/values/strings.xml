@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="app_name">专注卫士</string>
-    <string name="accessibility_service_label">专注卫士 · 使用监控</string>
-    <string name="accessibility_service_description">专注卫士需要无障碍权限来检测你打开了哪个应用，并在使用前弹出意图设置界面。本应用不会收集任何个人数据。</string>
-</resources>
