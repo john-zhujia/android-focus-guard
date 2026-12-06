@@ -1,4 +1,4 @@
-# FocusGuard · 纯爱万岁
+# Android FocusGuard · 纯爱万岁
 
 > 一款基于 Android 无障碍服务（AccessibilityService）的「意图拦截 + 情绪互动」防沉迷专注守护 App。  
 > An Android digital wellbeing & mindful-use app built with Kotlin that intercepts distracting apps with an interactive intent & timer dialog.
@@ -64,7 +64,8 @@
 - **Android Studio**：直接打开 `FocusGuard/` 目录，等待 Gradle Sync 后点击 Run / Build APK。
 - **命令行（Linux / macOS）**：
   ```bash
-  cd FocusGuard
+  git clone https://github.com/john-zhujia/android-focus-guard.git
+  cd android-focus-guard/FocusGuard
   chmod +x gradlew
   ./gradlew assembleDebug
   ```
