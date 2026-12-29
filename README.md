@@ -1,5 +1,7 @@
 # Android FocusGuard · 纯爱万岁
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 > 一款基于 Android 无障碍服务（AccessibilityService）的「意图拦截 + 情绪互动」防沉迷专注守护 App。  
 > An Android digital wellbeing & mindful-use app built with Kotlin that intercepts distracting apps with an interactive intent & timer dialog.
 
@@ -96,7 +98,7 @@ val DEFAULT_PACKAGES = mapOf(
 
 ---
 
-## 免责声明与开源协议
+## 免责声明与许可协议
 
 - **素材声明**：应用内部分动漫 GIF 与图标素材仅用于个人学习与交流演示，相关素材版权归原权利人所有；如有侵权，请联系删除或替换。
-- **开源协议**：本项目基于 [MIT License](LICENSE) 开源。
+- **许可协议**：本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)（SPDX: `LicenseRef-MITNC-1.0`，源码可用协议）发布。
